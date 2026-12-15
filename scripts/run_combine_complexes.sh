@@ -1,4 +1,4 @@
-DATA_DIR="/home/ductran.dhmt@gmail.com/LigPockInt/data/dummy_data"
+DATA_DIR="/home/ductran.dhmt@gmail.com/LigPockInt/data/LP_PDBBind_test"
 
 for complex_dir in "$DATA_DIR"/*/; do
     complex_id=$(basename "$complex_dir")

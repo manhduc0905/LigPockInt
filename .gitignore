@@ -1,2 +1,5 @@
-data/PDBBind2020
-full_data
+data/
+!data/dummy_data
+baselines/
+checkpoints/
+results/

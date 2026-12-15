@@ -1,0 +1,137 @@
+# F2 orientation ablation: 48 directions per residue-pharmacophore pair.
+data: data/dummy_data_3000
+foldseek_path: models/SaProt/bin/foldseek
+reuse_embedding_dir: data/dummy_data_3000/saprot_embeddings
+embedding_output: data/dummy_data_3000/saprot_embeddings_v2
+
+model:
+  saprot: westlake-repl/SaProt_650M_AF2
+  shepherd:
+    seed: 42
+    pharmacophores:
+      multi_vector: false
+      check_access: false
+      scale: 1.0
+  device: cuda
+
+pair:
+  # label_dir: data/dummy_data_3000/pair_labels_v5_orientation
+  split_dirs:
+    train: data/LP_PDBBind_train
+    val: data/LP_PDBBind_val
+    test: data/LP_PDBBind_test
+  require_geometry_labels: true
+  require_orientation_labels: true
+  require_dense_labels: true
+  require_label_policy: dense_observed_plip_v3_fixed
+  interaction_types: [HBOND, HYDROPHOBIC, SALT_BRIDGE, PI_STACK, PI_CATION, HALOGEN_BOND, WATER_BRIDGE]
+
+  # Reuse the exact previous split; adjust this path to your actual prior experiment.
+  split_file: checkpoints/geometric_hierarchy_dummy.split.json
+  seed: 42
+  schedule:
+    mode: joint
+    joint:
+      epochs: 60
+      geometry_learning_rate: 0.0001
+      chemistry_learning_rate: 0.0001
+      freeze_adapters: false
+      patience: 10
+      checkpoint_metric: pharm_retrieval_full_mrr
+
+  weight_decay: 0.03
+  device: auto
+  token_dim: 128
+  hidden_dim: 64
+  site_hidden_dim: 64
+  pair_dropout: 0.2
+  site_dropout: 0.15
+  num_workers: 4
+  persistent_workers: true
+  prefetch_factor: 2
+
+  # Three lightweight gated pathways in the 128-D shared space.
+  cross_attention:
+    enabled: true
+    pharmacophore_interaction: true
+    residue_interaction: true
+    residue_pharmacophore: true
+    temperature: 0.2
+    dropout: 0.1
+    initial_gate: 0.2
+    bounded_context: true
+
+  geometry:
+    site_bins: [0, 4, 6, 8, 12, .inf]
+    pharm_bins: [0, 3, 4, 5, 6, 8, 12, 20, .inf]
+    site_sigma: 0.8
+    pharm_sigma: 0.5
+    distance_regions: [0, 6, 12, .inf]
+    region_weights: [0.5, 0.3, 0.2]
+    site_weight: 0.3
+    pharm_weight: 0.7
+
+  representation:
+    pair_product: true
+    rich_pair: true
+    rich_edges: true
+    orientation_heads: true
+    orientation_bins: 48
+    geometry_attention: true
+    latent_geometry_dim: 0
+    compatible_retrieval: true
+
+  latent_geometry_weight: 0.0
+  latent_rank_weight: 0.0
+  approach_weight: 0.3
+  direction_weight: 0.1
+  orientation_cutoff: 8.0
+  interaction_weight: 1.0
+  pharm_rank_weight: 0.25
+  pharm_rank_temperature: 1.0 # final chemical logits, not cosine units
+  pharm_rank_hard_negatives: 16
+  pharm_rank_nearby_quota: 8
+  pharm_rank_nearby_cutoff: 8.0
+
+  # Use one triangle block to refine geometry before final node fusion.
+  # Disable for a controlled no-triangle ablation.
+  trigonometry:
+    enabled: true
+    num_layers: 1
+    triangle_dim: 32
+    num_rbf: 16
+    protein_neighbors: 30
+    dropout: 0.1
+    pair_attention: false
+    ligand_orientation: true
+    protein_orientation: true
+
+  checkpoint: checkpoints/f2_no_latent_rank.pt
+  metrics_threshold: 0.5
+  metrics:
+    retrieval_baselines: true
+  visualization:
+    output_dir: results/f2_no_latent_rank
+    training_curves: true
+    umap:
+      enabled: true
+      split: val
+      residue_representation: site_hidden
+      max_points: 5000
+      n_neighbors: 15
+      min_dist: 0.1
+      metric: cosine
+      random_state: 42
+      residue_sampling:
+        mode: stratified
+        max_interacting: null  # retain all observed interacting residues
+        max_near: 2000
+        max_distant: 2000
+        max_masked: 200
+      joint:
+        enabled: true
+        stages: [pre, geometry, final]
+        complex_id: null
+
+training:
+  pilot: false
